@@ -9,8 +9,8 @@ class Image {
 public:
     using Pixel = std::uint8_t;
 
-    static constexpr int minDimention = 1;
-    static constexpr int maxDimention = 512;
+    static constexpr int MIN_DIMENSION = 1;
+    static constexpr int MAX_DIMENSION = 512;
 
     Image(int width, int height);
 
@@ -20,6 +20,8 @@ public:
     Pixel& operator()(int x, int y);
     Pixel operator()(int x, int y) const;
 
+    // Izlozeno zbog STL algoritama i blok citanja/upisa.
+    // Velicina vektora mora ostati width * height.
     std::vector<Pixel>& pixels();
     const std::vector<Pixel>& pixels() const;
 private:

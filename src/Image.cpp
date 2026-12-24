@@ -5,7 +5,7 @@
 
 Image::Image(int width, int height)
     :width_(width), height_(height){
-    if (width < minDimention or width > maxDimention or height < minDimention or height > maxDimention)
+    if (width < MIN_DIMENSION or width > MAX_DIMENSION or height < MIN_DIMENSION or height > MAX_DIMENSION)
         throw std::invalid_argument ("Dimenzije moraju biti izmedju 1 i 512");
     pixels_.resize(width_ * height_);
 

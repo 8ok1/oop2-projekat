@@ -32,4 +32,4 @@ build/
 .Trashes
 
 # Izlazne slike programa
-izlaz*.pgm
+/test/

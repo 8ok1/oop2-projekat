@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="sr-Latn"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+<title>Poređenje PGM slika</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f7;color:#142839;font:16px/1.5 system-ui,-apple-system,sans-serif}
+main{max-width:1160px;margin:auto;padding:0 4% 24px}
+.row,.top,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.foot{font-size:13px;color:#50657a}h1{font-size:clamp(24px,3.5vw,34px);letter-spacing:-1.2px;line-height:1.2;margin:0 0 7px}p{margin:0}
+.row{margin:27px 0 20px} .row p{color:#41596c;font-size:15px}button{background:white;color:#163a51;border:1px solid #bdcbd6;padding:9px 15px;cursor:pointer;border-radius:8px;font:600 14px system-ui}
+button:hover{background:#e6f4f1}button:focus-visible{outline:3px solid #05947f;outline-offset:3px}
+#panes{display:grid;grid-template-columns:1fr 1fr;gap:18px}article{background:white;border:1px solid #d6e0e7;box-shadow:0 3px 8px #29405408;border-radius:15px;padding:18px;min-width:0}
+article.drag{outline:3px dashed #008675}h2{font-size:20px;margin:0;letter-spacing:-.6px}
+.top button{background:#164b50;color:white;border:none}.top button:hover{background:#126a64}
+.stage{margin:16px 0 12px;height:clamp(250px,42vh,436px);display:flex;align-items:center;justify-content:center;overflow:hidden;background-color:#e7eef2;background-image:radial-gradient(#cad5dc 1px,transparent 1px);background-size:13px 13px;border-radius:7px;padding:13px;text-align:center;color:#4c6474}
+canvas{display:block;image-rendering:pixelated;cursor:crosshair;touch-action:pan-y}
+[hidden]{display:none!important}.name{font-size:14px;font-weight:600;overflow-wrap:anywhere}.info{font:13px ui-monospace,monospace;color:#50657a;white-space:nowrap}
+output{display:block;padding:9px 12px;background:#eff7f6;color:#15564f;border-radius:6px;margin-top:12px;font:14px/1.5 ui-monospace,monospace}
+footer{margin-top:16px}#mode{font-size:14px;margin:0 0 12px;color:#1a615e;font-weight:600}.error{color:#a1311e;background-color:#fff1ee;background-image:none}
+@media(max-width:720px){#panes{grid-template-columns:1fr}.stage{height:265px}.row{margin:20px 0 12px}article{padding:14px}}
+</style>
+<main>
+<div class="row"><div><h1>Poređenje PGM slika</h1><p>Izaberite PGM datoteke ili ih prevucite u odgovarajuća polja.</p></div><div><button id="demo">Primer</button> <button id="clear">Očisti</button></div></div>
+<p id="mode" aria-live="polite"></p>
+<section id="panes" aria-label="Poređenje"></section>
+<footer class="foot"><span>Pomerite pokazivač preko slike ili dodirnite piksel da očitate vrednost.</span><span>Datoteke ostaju na uređaju.</span></footer>
+</main>
+<template id="panel">
+<article>
+<div class="top"><h2></h2><button>Izaberi PGM</button><input type="file" accept=".pgm,image/x-portable-graymap" hidden></div>
+<div class="stage"><canvas hidden></canvas><span role="status"></span></div>
+<div class="top"><span class="name"></span><span class="info"></span></div>
+<output>—</output>
+</article></template>
+<script>
+'use strict';
+function parsePGM(bytes){
+ let i=0;
+ const fail=m=>{throw Error(m)},ws=c=>c===32||(c>=9&&c<=13);
+ function skip(){while(ws(bytes[i]))i++}
+ function token(){
+   skip();let start=i;
+   while(i<bytes.length&&!ws(bytes[i]))i++;
+   if(i===start||i-start>32)fail('Nedostaje podatak ili je zapis predugačak.');
+   return String.fromCharCode(...bytes.subarray(start,i))
+ }
+ function number(){const t=token();if(!/^[0-9]+$/.test(t))fail('Očekuje se nenegativan ceo broj.');return Number(t)}
+ const type=token();if(type!=='P2'&&type!=='P5')fail('Izaberite PGM sliku u formatu P2 ili P5.');
+ const w=number(),h=number();
+ if(w<1||w>512||h<1||h>512)fail('Dimenzije moraju biti od 1 do 512.');
+ if(number()!==255)fail('Maksimalna vrednost u zaglavlju mora biti 255.');
+ let pixels;
+ if(type==='P2'){
+   pixels=new Uint8Array(w*h);
+   for(let k=0;k<pixels.length;k++){const value=number();if(value>255)fail('Vrednost piksela je veća od 255.');pixels[k]=value}
+   skip();if(i!==bytes.length)fail('Višak podataka posle poslednjeg piksela.');
+ }else{
+   if(!ws(bytes[i]))fail('Nedostaje kraj zaglavlja P5.');
+   if(bytes[i]===13&&bytes[i+1]===10&&bytes.length-i===w*h+2)i++;
+   pixels=bytes.subarray(i+1);if(pixels.length!==w*h)fail('Broj bajtova u slici ne odgovara dimenzijama.');
+ }
+ return {type,w,h,pixels};
+}
+const $=s=>document.querySelector(s);
+let example=false;
+const panes=['Pre','Posle'].map((title,n)=>{
+ const el=$('#panel').content.firstElementChild.cloneNode(true);$('#panes').append(el);
+ const get=s=>el.querySelector(s),stage=get('.stage'),c=get('canvas'),status=get('.stage span'),file=get('input'),readout=get('output');
+ get('h2').textContent=title;get('button').setAttribute('aria-label','Izaberi PGM — '+title);c.setAttribute('aria-label',title);
+ let data=null,version=0;
+ function fit(){
+   if(!data)return;
+   const scale=Math.min((stage.clientWidth-26)/data.w,(stage.clientHeight-26)/data.h);
+   c.style.width=Math.max(1,Math.floor(data.w*scale))+'px';c.style.height=Math.max(1,Math.floor(data.h*scale))+'px';
+ }
+ function blank(msg=''){
+   version++;data=null;file.value='';c.hidden=true;status.hidden=false;stage.classList.toggle('error',!!msg);
+   status.textContent=msg||(n?'Ovde prevucite rezultat':'Ovde prevucite ulaznu sliku');
+   get('.name').textContent=n?'Izlazna slika':'Ulazna slika';get('.info').textContent='P2 / P5';readout.textContent='—'
+ }
+ function show(bytes,name){
+   data=parsePGM(bytes);const {type,w,h,pixels}=data;
+   c.width=w;c.height=h;const ctx=c.getContext('2d'),image=ctx.createImageData(w,h);
+   for(let k=0;k<pixels.length;k++){const p=k*4;image.data[p]=image.data[p+1]=image.data[p+2]=pixels[k];image.data[p+3]=255}
+   ctx.putImageData(image,0,0);status.hidden=true;c.hidden=false;stage.classList.remove('error');
+   get('.name').textContent=name;get('.info').textContent=type+'  ·  '+w+' × '+h;readout.textContent='x —   y —   vrednost —';fit()
+ }
+ async function load(f){
+   if(!f)return;if(example)reset();blank();const request=version;
+   if(f.size>8388608){blank('Datoteka je veća od 8 MiB.');return}
+   try{const b=new Uint8Array(await f.arrayBuffer());if(request===version)show(b,f.name)}catch(e){if(request===version)blank(e.message)}
+ }
+ get('button').onclick=()=>file.click();file.onchange=()=>load(file.files[0]);
+ el.ondragover=e=>{e.preventDefault();el.classList.add('drag')};el.ondragleave=()=>el.classList.remove('drag');
+ el.ondrop=e=>{e.preventDefault();el.classList.remove('drag');load(e.dataTransfer.files[0])};
+ c.onpointerdown=c.onpointermove=e=>{if(!data)return;const r=c.getBoundingClientRect();
+ const x=Math.min(data.w-1,Math.max(0,Math.floor((e.clientX-r.left)*data.w/r.width))),y=Math.min(data.h-1,Math.max(0,Math.floor((e.clientY-r.top)*data.h/r.height)));
+ readout.textContent='x '+x+'   y '+y+'   vrednost '+data.pixels[y*data.w+x]};
+ new ResizeObserver(fit).observe(stage);
+ return {blank,show}
+});
+function reset(){example=false;panes.forEach(p=>p.blank());$('#mode').textContent='PGM P2 ili P5   ·   do 512 × 512   ·   bela = 255'}
+function demo(){reset();example=true;$('#mode').textContent='Primer 30   /   Rotacija udesno i povećanje osvetljenosti za 30';
+ ['UDIKMzAgMjQKMjU1CjIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzCjIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDE5MyAyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMwoyMyAyMyAyMyAyMyAyMDkgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMKMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMTU0IDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDE2MCAyMyAyMyAyMyAyMwoyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMyAxNTQgMTU0IDE1NCAyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMyAxMzAgMjMgMjMgMjMgMjMgMjMKMjMgMjMgMjMgMjMgMTk5IDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDE1NCAxNTQgMTU0IDIzIDIxMiAyMyAyMyAyMyAyMyAyMyAxMzAgMjU1IDEzMCAyMyAyMyAyMyAyMwoyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMyAxNTQgMTU0IDE1NCAxNTQgMTU0IDIzIDIzIDIzIDIzIDIzIDIzIDIzIDEzMCAyMyAyMyAyMyAyMyAyMwoyMyAyMyAyMyAyMyAxMzAgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjM5IDIzOSAyMzkgMjM5IDIwMyAyMyAyMyAyMyAyMyAxNzYgMjMgMjMgMjMgMTgwIDIzIDIzIDIzIDIzCjIzIDIzIDIzIDEzMCAyNTUgMTMwIDIzIDIzIDIzIDIzIDIzIDIzOSAyMzkgMjM5IDIzOSAyMzkgMjM5IDIwMyAyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMwoyMyAyMyAyMyAyMyAxMzAgMjMgMjMgMjMgMjMgMjMgMjMgMjM5IDIzOSA2MiA2MiA2MiAyMzkgMjAzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzCjIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzOSAyMzkgNjIgMTI4IDYyIDIzOSAyMDMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMKMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMTg0IDIzIDIzOSAyMzkgNjIgNjIgNjIgMjM5IDIwMyAyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMwoyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMzkgMjM5IDIzOSAyMzkgMjM5IDIzOSAyMDMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjM0CjIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDE1NCAyMzkgMjM5IDIzOSAyMzkgMjM5IDIzOSAyMDMgMTU0IDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzCjIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDE1NCAxNTQgMjM5IDIzOSAyMzkgMjM5IDIzOSAyMzkgMjAzIDE1NCAxNTQgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMKMjMgMTk2IDIzIDIzIDIzIDIzIDIzIDIzIDIzIDE1NCAxNTQgMjAzIDIzOSAyMzkgMjM5IDIzOSAyMDMgMjAzIDE1NCAxNTQgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMKMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMTU0IDIzIDIzIDYyIDYyIDYyIDYyIDYyIDIzIDIzIDE1NCAyMyAyMyAxMzAgMjMgMjMgMjMgMjMgMTUyIDIzIDIzCjIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDE1NCAyMyAyMyAyMyAxNTQgMTU0IDE1NCAyMyAyMyAyMyAxNTQgMjMgMTMwIDI1NSAxMzAgMjMgMjMgMjMgMjMgMjMgMjMKMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMTU0IDIzOSAxNTQgMjMgMjMgMjMgMjMgMjA1IDIzIDEzMCAyMyAyMyAyMyAyMyAyMyAyMyAyMwoyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMzkgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjQxIDIzIDIzIDIzCjIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDE1NCAyMyAyMyAyMyAyMyAyMyAyMyAyMyAyMyAxNjggMjMgMjMgMjMgMTcyIDIzIDIzCjIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIzIDIwMyAyMwoyMDUgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMKMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMgMjMK','UDUKMjQgMzAKMjU1CjXrNTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU14jU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NaA1NTU1NTU1NTU1NTU1NTU1NTU1NTU1oP+gNeU1Ne81NTU1NTU1NTU1NTU1NTU1NaA1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1Nbi4uLg1NdY1NTU1NTU1NTU1NTU1NTU1NTU1uLi4NTU1NTU1NTU1NTU1NTU1NTU1NTU16f////////81NTU1NTU1NTU1NTU1NTVc////////////uDU1NTU1NTU1NTU1uLhc/////1xcXP//uLi4NTU1NTU1Nbj//7hc/////1yeXP//uLi4uDU1NTU1NTU1uLhc/////1xcXP//uLi4NTU1NTU1NTU1NTVc6f/////////puDU1NTU1NTU1NTU1NTU16enp6enp6ek1NfI1NTU1NTU1NTU1NTU1uLi4NTU1NTU1NTU1NTXfNTU1NTU1Nbi4uLg1NTU1NTU1NTU1NTU1NTU1NTU16zU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NaA1NTU1NTU1NTXONTU1NTU1NTU1NTU1oP+gNTU1NTU1NTU1NTU1NTU1NTU1NcY1NaA1NTU1NTU1NTU1NaA1NTU1NTU1NTU1NTU1NTU1NTU1NTU1oP+gNTU1NTU1NTU1NTU1NTU1NTU1NTXSNaA1vjU1NTU1NTX/NTU1NTU1NTU1NTU1NTU1NTU1NTU1Nco1NTW2NTU1NTU1NTU1NTU1NTU1NTU16TU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1/zU1NTU1NTU1NTU1NQ=='].forEach((s,k)=>panes[k].show(Uint8Array.from(atob(s),ch=>ch.charCodeAt(0)),k?'ocekivano.pgm':'ulaz.pgm'))}
+$('#clear').onclick=reset;$('#demo').onclick=demo;demo()
+</script></html>

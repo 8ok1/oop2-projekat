@@ -1,4 +1,4 @@
-#include "Image.hpp"
+#include "../../headers/image/Image.hpp"
 
 #include <cassert>
 #include <stdexcept>

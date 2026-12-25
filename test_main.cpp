@@ -4,8 +4,8 @@
 #include <stdexcept>
 #include <string>
 
-#include "Image.hpp"
-#include "PgmIO.hpp"
+#include "image/PgmIO.hpp"
+#include "image/Image.hpp"
 
 // Putanju do test/data zadaje CMake.
 static const std::string DATA_DIR = TEST_DATA_DIR;

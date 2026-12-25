@@ -1,4 +1,4 @@
-#include "PgmIO.hpp"
+#include "../headers/image/PgmIO.hpp"
 
 #include <fstream>
 #include <sstream>

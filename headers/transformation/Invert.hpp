@@ -6,7 +6,17 @@
 #define OOP2_PROJEKAT_INVERT_HPP
 
 
-class Invert {
+#include "../transformation/Transformation.hpp"
+
+// Negativ p postaje 255-p
+class Invert : public Transformation {
+public:
+    static constexpr int MAX_PIXEL = 255;
+
+    void apply(Image& image) override;
+    void undo(Image& image) override;
+    void redo(Image& image) override;
+    std::string describe() const override;
 };
 
 

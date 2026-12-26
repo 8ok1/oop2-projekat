@@ -6,6 +6,9 @@
 
 #include "image/PgmIO.hpp"
 #include "image/Image.hpp"
+#include "transformation/Brightness.hpp"
+#include "transformation/Invert.hpp"
+#include "transformation/Rotate.hpp"
 
 // Putanju do test/data zadaje CMake.
 static const std::string DATA_DIR = TEST_DATA_DIR;
@@ -87,8 +90,61 @@ void testPgm() {
     check(rejectsFile("P5\n1 1\n255\nAB"), "visak bajtova");
 }
 
+void testInvert() {
+    Image image(3, 1);
+    image.pixels() = {0, 100, 255};
+    const Image original = image;
+
+    Invert invert;
+    invert.apply(image);
+    check(image(0, 0) == 255 && image(1, 0) == 155 && image(2, 0) == 0, "invert");
+
+    invert.undo(image);
+    check(image.pixels() == original.pixels(), "invert undo");
+
+    invert.redo(image);
+    check(image(1, 0) == 155, "invert redo");
+}
+
+void testBrightness() {
+    Image image(3, 1);
+    image.pixels() = {0, 240, 250};
+    const Image original = image;
+
+    Brightness brightness(20);
+    brightness.apply(image);
+    check(image(0, 0) == 20 && image(1, 0) == 255 && image(2, 0) == 255, "brightness");
+
+    brightness.undo(image);
+    check(image.pixels() == original.pixels(), "brightness undo");
+
+    brightness.redo(image);
+    check(image(0, 0) == 20 && image(2, 0) == 255, "brightness redo");
+}
+
+void testRotate() {
+    Image image(3, 2);
+    image.pixels() = {1, 2, 3,
+                      4, 5, 6};
+    const Image original = image;
+
+    Rotate cw(Rotate::Direction::CW);
+    cw.apply(image);
+    check(image.width() == 2 && image.height() == 3, "CW dimenzije");
+    check(image.pixels() == std::vector<Image::Pixel>{4, 1, 5, 2, 6, 3}, "CW pikseli");
+    cw.undo(image);
+    check(image.width() == 3 && image.pixels() == original.pixels(), "CW undo");
+
+    Rotate ccw(Rotate::Direction::CCW);
+    ccw.apply(image);
+    check(image.pixels() == std::vector<Image::Pixel>{3, 6, 2, 5, 1, 4}, "CCW pikseli");
+}
+
 int main() {
     std::filesystem::create_directories(DATA_DIR);
     testImage();
     testPgm();
+    testInvert();
+    testBrightness();
+    testRotate();
 }
